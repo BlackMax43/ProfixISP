@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Pro-Fix Computer ISP Management System</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="/assets/css/style.css" rel="stylesheet">
+</head>
+<body>
+    <!-- Sidebar -->
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <h2><i class="fas fa-wifi"></i> ISP Management</h2>
+        </div>
+        <ul class="sidebar-menu">
+            <li>
+                <a href="/dashboard" class="active">
+                    <i class="fas fa-tachometer-alt"></i> Dashboard
+                </a>
+            </li>
+            <li>
+                <a href="/customers">
+                    <i class="fas fa-users"></i> Clients
+                </a>
+            </li>
+            <li>
+                <a href="/billing">
+                    <i class="fas fa-credit-card"></i> Payments
+                </a>
+            </li>
+            <li>
+                <a href="/reports">
+                    <i class="fas fa-chart-line"></i> Reports
+                </a>
+            </li>
+            <li>
+                <a href="/packages">
+                    <i class="fas fa-cog"></i> Settings
+                </a>
+            </li>
+            <li>
+                <a href="/user_management">
+                    <i class="fas fa-users-cog"></i> User Management
+                </a>
+            </li>
+            <li>
+                <a href="/subscriptions">
+                    <i class="fas fa-box"></i> Plans
+                </a>
+            </li>
+        </ul>
+    </div>
+
+    <!-- Mobile Sidebar Overlay -->
+    <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        <!-- Top Header -->
+        <div class="top-header">
+            <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Toggle menu">
+                <i class="fas fa-bars"></i>
+            </button>
+            <h1><i class="fas fa-tachometer-alt"></i> Dashboard</h1>
+            <div class="top-header-right">
+                <div class="live-time" id="liveTime">
+                    <%= new Date().toLocaleString('en-US', {
+                        weekday: 'long',
+                        year: 'numeric',
+                        month: 'long',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit'
+                    }) %>
+                </div>
+                <div class="user-info">
+                    <span>Welcome, <%= user.firstName %></span>
+                    <a href="/logout" class="btn-logout">
+                        <i class="fas fa-sign-out-alt"></i> Logout
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard Content -->
+        <div class="dashboard-content">
+            <!-- Statistics Cards -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <i class="fas fa-users"></i>
+                    <div class="stat-card-content">
+                        <h3><%= stats.customers.total_customers %></h3>
+                        <p>Total Clients</p>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <i class="fas fa-user-check"></i>
+                    <div class="stat-card-content">
+                        <h3><%= stats.customers.active_customers %></h3>
+                        <p>Active Clients</p>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <div class="stat-card-content">
+                        <h3><%= stats.billing.overdue_invoices %></h3>
+                        <p>Overdue Clients</p>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <i class="fas fa-dollar-sign"></i>
+                    <div class="stat-card-content">
+                        <h3>$<%= monthlyRevenue.toFixed(2) %></h3>
+                        <p>Revenue (30 days)</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Content Grid -->
+            <div class="content-grid">
+                <!-- Recent Payments -->
+                <div class="content-card">
+                    <div class="content-header">
+                        <h3><i class="fas fa-clock"></i> Recent Payments</h3>
+                    </div>
+                    <div class="content-body">
+                        <% if (recentInvoices.length > 0) { %>
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Client</th>
+                                        <th>Amount</th>
+                                        <th>Date</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <% recentInvoices.forEach(invoice => { %>
+                                    <tr>
+                                        <td><%= invoice.first_name %> <%= invoice.last_name %></td>
+                                        <td>$<%= parseFloat(invoice.total_amount).toFixed(2) %></td>
+                                        <td><%= new Date(invoice.created_at).toLocaleDateString() %></td>
+                                    </tr>
+                                    <% }); %>
+                                </tbody>
+                            </table>
+                        </div>
+                        <% } else { %>
+                        <div class="no-data">No recent payments.</div>
+                        <% } %>
+                    </div>
+                </div>
+
+                <!-- Overdue Clients -->
+                <div class="content-card">
+                    <div class="content-header">
+                        <h3><i class="fas fa-exclamation-triangle"></i> Overdue Clients</h3>
+                    </div>
+                    <div class="content-body">
+                        <% if (expiringSubscriptions.length > 0) { %>
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Client</th>
+                                        <th>Due Day</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <% expiringSubscriptions.forEach(sub => { %>
+                                    <tr>
+                                        <td><%= sub.first_name %> <%= sub.last_name %></td>
+                                        <td><%= new Date(sub.end_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) %></td>
+                                        <td><span style="color: #ff4444;">Overdue</span></td>
+                                    </tr>
+                                    <% }); %>
+                                </tbody>
+                            </table>
+                        </div>
+                        <% } else { %>
+                        <div class="no-data">No overdue clients.</div>
+                        <% } %>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/assets/js/common.js"></script>
+    <script>
+        // Mobile sidebar functionality
+        function toggleSidebar() {
+            const sidebar = document.querySelector('.sidebar');
+            const overlay = document.getElementById('sidebarOverlay');
+
+            if (window.innerWidth <= 768) {
+                sidebar.classList.toggle('active');
+                overlay.classList.toggle('active');
+                document.body.style.overflow = sidebar.classList.contains('active') ? 'hidden' : '';
+            }
+        }
+
+        function closeSidebar() {
+            const sidebar = document.querySelector('.sidebar');
+            const overlay = document.getElementById('sidebarOverlay');
+
+            if (window.innerWidth <= 768) {
+                sidebar.classList.remove('active');
+                overlay.classList.remove('active');
+                document.body.style.overflow = '';
+            }
+        }
+
+        // Close sidebar when clicking on sidebar links (mobile)
+        document.querySelectorAll('.sidebar-menu a').forEach(link => {
+            link.addEventListener('click', function() {
+                if (window.innerWidth <= 768) {
+                    closeSidebar();
+                }
+            });
+        });
+
+        // Handle window resize
+        window.addEventListener('resize', function() {
+            if (window.innerWidth > 768) {
+                closeSidebar();
+            }
+        });
+
+        // Real-time clock update
+        function updateClock() {
+            const now = new Date();
+            const timeString = now.toLocaleString('en-US', {
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+            document.getElementById('liveTime').textContent = timeString;
+        }
+
+        // Refresh dashboard data every 30 seconds
+        function refreshDashboardData() {
+            fetch('/api/dashboard', {
+                method: 'GET',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Update stats cards
+                    const cards = document.querySelectorAll('.stats-grid .stat-card h3');
+                    cards[0].textContent = data.customerStats.total_customers;
+                    cards[1].textContent = data.customerStats.active_customers;
+                    cards[2].textContent = data.billingStats.overdue_invoices;
+                    cards[3].textContent = '$' + data.currentMonthRevenue.toFixed(2);
+                }
+            })
+            .catch(error => {
+                console.log('Dashboard refresh error:', error);
+            });
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateClock();
+            setInterval(updateClock, 1000);
+            setInterval(refreshDashboardData, 30000);
+            setTimeout(refreshDashboardData, 5000);
+        });
+    </script>
+</body>
+</html>
