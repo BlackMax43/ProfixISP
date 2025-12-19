@@ -1,29 +1,13 @@
 require('dotenv').config();
 const express = require('express');
 const session = require('express-session');
-const mysql = require('mysql2/promise');
+const pool = require('./config/database');
 const bcrypt = require('bcrypt');
 const path = require('path');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Database connection
-let db;
-async function initDB() {
-    try {
-        db = await mysql.createConnection({
-            host: process.env.DB_HOST || 'localhost',
-            user: process.env.DB_USER || 'root',
-            password: process.env.DB_PASSWORD || '',
-            database: process.env.DB_NAME || 'isp_management'
-        });
-        console.log('Database connected');
-    } catch (error) {
-        console.error('Database connection failed:', error);
-        process.exit(1);
-    }
-}
 
 // Middleware
 app.use(express.urlencoded({ extended: true }));
@@ -87,11 +71,11 @@ app.post('/login', async (req, res) => {
     const { username, password } = req.body;
 
     try {
-        const [users] = await db.execute(
+        const { rows: users } = await pool.query(
             `SELECT u.*, r.name as role_name, r.permissions as role_permissions
              FROM users u
              JOIN roles r ON u.role_id = r.id
-             WHERE u.username = ? AND u.is_active = 1`,
+             WHERE u.username = $1 AND u.is_active = 1`,
             [username]
         );
 
@@ -136,20 +120,20 @@ app.get('/logout', (req, res) => {
 app.get('/dashboard', requireLogin, async (req, res) => {
     try {
         // Get stats
-        const [customerStats] = await db.execute(`
+        const { rows: customerStats } = await pool.query(`
             SELECT
                 COUNT(*) as total_customers,
                 SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_customers
             FROM customers
         `);
 
-        const [billingStats] = await db.execute(`
+        const { rows: billingStats } = await pool.query(`
             SELECT
                 SUM(CASE WHEN status = 'overdue' THEN 1 ELSE 0 END) as overdue_invoices
             FROM invoices
         `);
 
-        const [subscriptionStats] = await db.execute(`
+        const { rows: subscriptionStats } = await pool.query(`
             SELECT
                 COUNT(*) as total_subscriptions,
                 SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_subscriptions
@@ -157,7 +141,7 @@ app.get('/dashboard', requireLogin, async (req, res) => {
         `);
 
         // Recent invoices
-        const [recentInvoices] = await db.execute(`
+        const { rows: recentInvoices } = await pool.query(`
             SELECT i.*, c.first_name, c.last_name
             FROM invoices i
             JOIN customers c ON i.customer_id = c.id
@@ -166,11 +150,11 @@ app.get('/dashboard', requireLogin, async (req, res) => {
         `);
 
         // Expiring subscriptions
-        const [expiringSubs] = await db.execute(`
+        const { rows: expiringSubs } = await pool.query(`
             SELECT s.*, c.first_name, c.last_name
             FROM subscriptions s
             JOIN customers c ON s.customer_id = c.id
-            WHERE s.end_date <= DATE_ADD(CURDATE(), INTERVAL 7 DAY)
+            WHERE s.end_date <= CURRENT_DATE + INTERVAL '7 days'
             AND s.status = 'active'
             ORDER BY s.end_date ASC
             LIMIT 5
@@ -178,10 +162,10 @@ app.get('/dashboard', requireLogin, async (req, res) => {
 
         // Monthly revenue
         const currentMonth = new Date().toISOString().slice(0, 7);
-        const [revenue] = await db.execute(`
+        const { rows: revenue } = await pool.query(`
             SELECT COALESCE(SUM(total_amount), 0) as revenue
             FROM invoices
-            WHERE DATE_FORMAT(created_at, '%Y-%m') = ?
+            WHERE TO_CHAR(created_at, 'YYYY-MM') = $1
             AND status = 'paid'
         `, [currentMonth]);
 
@@ -212,28 +196,28 @@ app.get('/dashboard', requireLogin, async (req, res) => {
 app.get('/api/dashboard', requireLogin, async (req, res) => {
     try {
         // Similar to dashboard but return JSON
-        const [customerStats] = await db.execute(`
+        const { rows: customerStats } = await pool.query(`
             SELECT COUNT(*) as total_customers,
                    SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_customers
             FROM customers
         `);
 
-        const [billingStats] = await db.execute(`
+        const { rows: billingStats } = await pool.query(`
             SELECT SUM(CASE WHEN status = 'overdue' THEN 1 ELSE 0 END) as overdue_invoices
             FROM invoices
         `);
 
-        const [subscriptionStats] = await db.execute(`
+        const { rows: subscriptionStats } = await pool.query(`
             SELECT COUNT(*) as total_subscriptions,
                    SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_subscriptions
             FROM subscriptions
         `);
 
         const currentMonth = new Date().toISOString().slice(0, 7);
-        const [revenue] = await db.execute(`
+        const { rows: revenue } = await pool.query(`
             SELECT COALESCE(SUM(total_amount), 0) as revenue
             FROM invoices
-            WHERE DATE_FORMAT(created_at, '%Y-%m') = ?
+            WHERE TO_CHAR(created_at, 'YYYY-MM') = $1
             AND status = 'paid'
         `, [currentMonth]);
 
@@ -275,11 +259,7 @@ app.get('/subscriptions', requireLogin, requirePermission('packages'), (req, res
     res.send('Subscriptions page - TODO: implement');
 });
 
-// Initialize database and start server
-initDB().then(() => {
-    app.listen(PORT, () => {
-        console.log(`Server running on port ${PORT}`);
-    });
-}).catch(error => {
-    console.error('Failed to start server:', error);
+// Start server
+app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
 });
